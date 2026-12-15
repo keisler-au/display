@@ -1,6 +1,6 @@
 import {mountApp, currentRoute, ROUTES} from './ui/shell.mjs';
 import {node, button, link, field, focusHeading} from './ui/dom.mjs';
-import {filters, questionRow, ratingActions, reviewList} from './ui/components.mjs';
+import {filters, questionRow, ratingActions, reviewList, bookmarkButton} from './ui/components.mjs';
 import {TYPES, typeFor} from './types/index.mjs';
 import {makeId} from './core/validation.mjs';
 import {filterQuestions} from './core/difficulty.mjs';
@@ -113,7 +113,7 @@ function renderDecks() {
   const searching = !!query.trim();
   const matches = searching ? searchQuestions(deck,selected,query) : selected;
   $('questionSearch').disabled = !deck;
-  $('questionSearchStatus').textContent = searching ? `${matches.length} matching ${matches.length === 1 ? 'question' : 'questions'} in the selected difficulty` : '';
+  $('questionSearchStatus').textContent = searching ? `${matches.length} matching ${matches.length === 1 ? 'question' : 'questions'} in the selected filter` : '';
   const context = JSON.stringify([deck?.id,activeFilter,query]);
   if (context !== pageContext) pageIndex = 0;
   pageContext = context;
@@ -136,6 +136,7 @@ function renderDecks() {
       else collapsedQuestions.add(key);
     },
     edit:() => openEditor(question),
+    bookmark:value => setBookmark(deck.id,question.id,value),
     remove:() => {
       if (!confirm(`Delete “${question.prompt.slice(0,100)}”? You can undo this change.`)) return;
       closeEditor();
@@ -145,7 +146,7 @@ function renderDecks() {
   })));
   $('emptyState').hidden = !!matches.length;
   $('emptyState').replaceChildren(node('h3',searching ? 'No matching questions' : questions.length ? `No ${activeFilter} questions yet` : deck ? 'This deck is ready for its first question' : 'Make room for something new'),
-    node('p',searching ? 'Try another search, clear the search, or choose a different difficulty.' : questions.length ? 'Choose a different difficulty or change a question’s difficulty.' : deck ? 'Add a question using the same editor for every study type.' : 'Create a deck or import a JSON study file.','helper'));
+    node('p',searching ? 'Try another search, clear the search, or choose a different filter.' : questions.length ? (activeFilter === 'bookmarked' ? 'Bookmark questions during study to find them here for editing.' : 'Choose a different filter or change a question’s difficulty.') : deck ? 'Add a question using the same editor for every study type.' : 'Create a deck or import a JSON study file.','helper'));
 }
 $('questionSearch').addEventListener('input',() => { pageIndex = 0; renderDecks(); });
 for (const [id,step] of [['previousPageButton',-1],['nextPageButton',1]]) {
@@ -160,6 +161,9 @@ for (const [id,step] of [['previousPageButton',-1],['nextPageButton',1]]) {
 }
 function rateQuestion(deckId,questionId,value) {
   return save(updateQuestion(store.state,deckId,questionId,question => ({...question,difficulty:value})));
+}
+function setBookmark(deckId,questionId,value) {
+  return save(updateQuestion(store.state,deckId,questionId,question => ({...question,bookmarked:value})));
 }
 function openEditor(question) {
   const deck = activeDeck();
@@ -341,6 +345,15 @@ function renderStudy() {
   const question = questions[index];
   const entry = currentEntry(session);
   const panel = node('article',undefined,'panel study-panel');
+  const tools = node('div',undefined,'study-card-tools');
+  const savedQuestion = store.state.decks.find(item => item.id === deck.id)?.questions.find(item => item.id === question.id) ?? question;
+  const bookmark = bookmarkButton(savedQuestion,value => {
+    if (!setBookmark(deck.id,question.id,value)) return false;
+    // Update only the bookmark so typed answers, card state, and focus stay intact.
+    question.bookmarked = value;
+  });
+  tools.append(bookmark);
+  panel.append(tools);
   if (deck.type !== 'flashcard') panel.append(node('h2',question.prompt,'question-prompt'));
   if (deck.type === 'text' && question.hint) panel.append(node('p',question.hint,'prompt-hint'));
   panel.append(typeFor(deck).study({deck,question,entry,reveal,render:renderStudy}));
@@ -372,6 +385,14 @@ function renderSummary() {
     startStudy(deck,deck.questions.filter(question => ids.has(question.id)),session.filter);
   },'button primary'));
   actions.append(button('Back to questions',leaveStudy));
+  const bookmarked = store.state.decks.find(deck => deck.id === session.deck.id)?.questions.filter(question => question.bookmarked).length ?? 0;
+  if (bookmarked) actions.append(button(`Edit bookmarked questions (${bookmarked})`,() => {
+    activeFilter = 'bookmarked';
+    $('questionSearch').value = '';
+    leaveStudy();
+    $('questionList').scrollIntoView({block:'start'});
+    $('questionList').querySelector('.row-tools .button')?.focus();
+  }));
   hero.append(actions);
   panel.append(hero,reviewList(round,session.deck));
   $('studyStage').replaceChildren(panel);

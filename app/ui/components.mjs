@@ -2,6 +2,29 @@ import {node, button} from './dom.mjs';
 import {DIFFICULTIES, FILTERS, label, difficultyCounts} from '../core/difficulty.mjs';
 import {typeFor} from '../types/index.mjs';
 
+export function bookmarkButton(question, onToggle) {
+  let bookmarked = !!question.bookmarked;
+  const control = button(undefined, () => {
+    if (onToggle(!bookmarked) === false) return;
+    bookmarked = !bookmarked;
+    update();
+  }, 'button bookmark-button');
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('aria-hidden','true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d','M6 3h12v18l-6-4-6 4z');
+  icon.append(path);
+  control.append(icon);
+  function update() {
+    control.setAttribute('aria-pressed',String(bookmarked));
+    control.setAttribute('aria-label',bookmarked ? 'Remove bookmark' : 'Bookmark for editing later');
+    control.title = bookmarked ? 'Remove bookmark' : 'Bookmark for editing later';
+  }
+  update();
+  return control;
+}
+
 export function ratingSelect(question, onChange) {
   const select = node('select',undefined,`difficulty-select ${question.difficulty}`);
   select.setAttribute('aria-label',`Difficulty for ${question.prompt.slice(0,80)}`);
@@ -32,7 +55,7 @@ export function ratingActions(onRate) {
   }
   return group;
 }
-export function questionRow(deck, question, {edit,remove,rate,expanded = true,toggle = () => {}}) {
+export function questionRow(deck, question, {edit,remove,rate,bookmark,expanded = true,toggle = () => {}}) {
   const row = node('article',undefined,'panel question-row');
   const meta = node('div',undefined,'row-meta');
   const details = node('div',undefined,'question-details');
@@ -53,6 +76,7 @@ export function questionRow(deck, question, {edit,remove,rate,expanded = true,to
   control.setAttribute('aria-expanded',String(expanded));
   control.setAttribute('aria-controls',details.id);
   meta.append(control);
+  if (bookmark) meta.append(bookmarkButton(question,bookmark));
   row.append(meta,node('h3',question.prompt,'row-prompt'));
   if (deck.type === 'text' && question.hint) details.append(node('p',question.hint,'helper'));
   typeFor(deck).answers(question).forEach(answer => {

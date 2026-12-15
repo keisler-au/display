@@ -80,7 +80,7 @@ export function mountApp(root, navigate) {
           </div>
         </div>
         <div class="filter-bar">
-          <div class="difficulty-picker"><div class="filter-options" id="filters" role="group" aria-label="Filter questions by difficulty"></div></div>
+          <div class="difficulty-picker"><div class="filter-options" id="filters" role="group" aria-label="Filter questions by difficulty or bookmark"></div></div>
           <div class="actions"><button class="button primary" id="studyButton" type="button">Study</button></div>
         </div>
       </div>

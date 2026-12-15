@@ -41,9 +41,10 @@ export function parseCollection(raw) {
       const attempts = count(progress.attempts,`${qp}.progress.attempts`);
       const correct = count(progress.correct,`${qp}.progress.correct`);
       if (correct > attempts) fail(`${qp}.progress`, 'correct cannot exceed attempts');
+      if (question.bookmarked !== undefined && typeof question.bookmarked !== 'boolean') fail(`${qp}.bookmarked`, 'expected true or false');
       return {
         id:text(question.id,`${qp}.id`), prompt:text(question.prompt,`${qp}.prompt`),
-        difficulty:difficulty(question.difficulty), progress:{attempts,correct},
+        difficulty:difficulty(question.difficulty), bookmarked:question.bookmarked ?? false, progress:{attempts,correct},
         ...adapter.normalizeQuestion(question,qp,deck)
       };
     }),`${path}.questions`);
