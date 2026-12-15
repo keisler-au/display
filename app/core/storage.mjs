@@ -20,6 +20,19 @@ export function createStore(storage) {
     return raw ? parser(raw) : null;
   }
   function save(next, {undo = true} = {}) {
+    // Field-level updates can use the latest saved collection without replacing
+    // an open study session. Whole-collection edits still require conflict checks.
+    if (typeof next === 'function') {
+      try {
+        const raw = storage.getItem(STORAGE_KEY);
+        if (!pending && raw !== lastSavedRaw) {
+          const latest = raw ? parseCollection(raw) : emptyCollection();
+          state = latest;
+          lastSavedRaw = raw;
+        }
+      } catch (_) { /* Keep the normal save/conflict warning below. */ }
+      next = next(state);
+    }
     const validated = parseCollection({...next,format:BACKUP_FORMAT});
     const previous = state;
     state = validated;

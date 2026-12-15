@@ -57,9 +57,11 @@ function updateHeaderActions() {
 }
 function save(next, message, options) {
   try {
+    const previousWarning = store.warning;
     store.save(next,options);
     updateHeaderActions();
-    if (store.warning || message) tell(store.warning || message);
+    if (store.warning && store.warning !== previousWarning) tell(store.warning);
+    else if (!store.warning && message) tell(message);
     if (!$('deckView').hidden) renderDecks();
     return true;
   } catch (error) { tell(`Could not apply this change: ${error.message}`); return false; }
@@ -160,10 +162,10 @@ for (const [id,step] of [['previousPageButton',-1],['nextPageButton',1]]) {
   });
 }
 function rateQuestion(deckId,questionId,value) {
-  return save(updateQuestion(store.state,deckId,questionId,question => ({...question,difficulty:value})));
+  return save(state => updateQuestion(state,deckId,questionId,question => ({...question,difficulty:value})));
 }
 function setBookmark(deckId,questionId,value) {
-  return save(updateQuestion(store.state,deckId,questionId,question => ({...question,bookmarked:value})));
+  return save(state => updateQuestion(state,deckId,questionId,question => ({...question,bookmarked:value})));
 }
 function openEditor(question) {
   const deck = activeDeck();
@@ -286,8 +288,12 @@ $('undoButton').addEventListener('click',() => {
 });
 window.addEventListener('storage',event => {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
-  if (store.pending || !$('questionForm').hidden || $('deckDialog').open || session) {
+  if (store.pending || !$('questionForm').hidden || $('deckDialog').open) {
     tell('Another tab changed your decks. Your current work is still open; export it before reloading to keep a separate copy.');
+    return;
+  }
+  if (session) {
+    if (store.reload()) tell(store.warning || 'Another tab updated your decks. You can keep studying; content edits will appear in your next session.');
     return;
   }
   if (store.reload()) { closeEditor(); render(); tell(store.warning || 'Decks updated from another tab'); }
@@ -318,7 +324,7 @@ function reveal() {
   entry.result = adapter.evaluate?.(session.deck,question,entry) ?? null;
   entry.revealed = true;
   // A completed question is persisted once. Revisiting it only changes its difficulty.
-  save(updateQuestion(store.state,session.deck.id,question.id,item => ({...item,progress:{attempts:item.progress.attempts+1,correct:item.progress.correct+Number(entry.result?.correct ?? false)}})));
+  save(state => updateQuestion(state,session.deck.id,question.id,item => ({...item,progress:{attempts:item.progress.attempts+1,correct:item.progress.correct+Number(entry.result?.correct ?? false)}})));
   renderStudy();
 }
 function rateAndAdvance(rating) {
@@ -381,18 +387,11 @@ function renderSummary() {
   if (!complete) actions.append(button('Continue to next round',() => { session.summary = false; renderStudy(); },'button primary'));
   else actions.append(button('Study this set again',() => {
     const deck = store.state.decks.find(deck => deck.id === session.deck.id);
+    if (!deck) { leaveStudy(); return; }
     const ids = new Set(session.questions.map(question => question.id));
     startStudy(deck,deck.questions.filter(question => ids.has(question.id)),session.filter);
   },'button primary'));
   actions.append(button('Back to questions',leaveStudy));
-  const bookmarked = store.state.decks.find(deck => deck.id === session.deck.id)?.questions.filter(question => question.bookmarked).length ?? 0;
-  if (bookmarked) actions.append(button(`Edit bookmarked questions (${bookmarked})`,() => {
-    activeFilter = 'bookmarked';
-    $('questionSearch').value = '';
-    leaveStudy();
-    $('questionList').scrollIntoView({block:'start'});
-    $('questionList').querySelector('.row-tools .button')?.focus();
-  }));
   hero.append(actions);
   panel.append(hero,reviewList(round,session.deck));
   $('studyStage').replaceChildren(panel);
